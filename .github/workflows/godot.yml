@@ -30,6 +30,14 @@ jobs:
           printf '%s  %s\n' "$GODOT_SHA512" "$archive" | sha512sum --check
           unzip -q "$archive"
           install -m 755 "${archive%.zip}" "$RUNNER_TEMP/dgc-godot"
+      - name: Build headless runtime image
+        run: |
+          docker build --tag dgc-godot-headless:"$GODOT_RELEASE" - <<'DOCKERFILE'
+          FROM ubuntu:24.04
+          RUN apt-get update \
+              && apt-get install -y --no-install-recommends fontconfig \
+              && rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
       - name: Import project and load scenes
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
@@ -40,7 +48,7 @@ jobs:
             --mount "type=bind,source=$GITHUB_WORKSPACE/generated,target=/input,readonly" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/.github/check_scenes.gd,target=/check_scenes.gd,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/dgc-godot,target=/godot,readonly" \
-            ubuntu:24.04 bash -euo pipefail -c '
+            dgc-godot-headless:"$GODOT_RELEASE" bash -euo pipefail -c '
               cp -R /input /tmp/project
               check() {
                 if ! /godot --headless --path /tmp/project "$@" > /tmp/godot.log 2>&1; then
